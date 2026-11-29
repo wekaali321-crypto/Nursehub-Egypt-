@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { EzoicSlot, EZOIC_IDS, useEzoicPage } from "./components/EzoicAds";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, matchPath } from "react-router-dom";
 import { trackPageview, startHeartbeat } from "./lib/siteTracker";
 import { syncPushSubscription } from "./lib/push";
@@ -283,11 +284,15 @@ function HydrationGate({ children, admin = false }: { children: ReactNode; admin
 }
 
 function Public({ children }: { children: ReactNode }) {
+  const ads = useEzoicPage();
+  const { pathname } = useLocation();
   return (
     <PublicLayout>
+      {ads && <EzoicSlot key={`t${pathname}`} id={EZOIC_IDS.top} />}
       <HydrationGate>
         <Suspense fallback={<Loader />}>{children}</Suspense>
       </HydrationGate>
+      {ads && <EzoicSlot key={`b${pathname}`} id={EZOIC_IDS.bottom} />}
     </PublicLayout>
   );
 }
