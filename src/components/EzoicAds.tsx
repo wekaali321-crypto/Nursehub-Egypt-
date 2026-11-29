@@ -26,16 +26,44 @@ function queue(fn: () => void) {
   ez.cmd.push(fn);
 }
 
-/** Calls showAds for the placeholders on the current page, after they are in the DOM. */
+/**
+ * Waits until the page text stops changing (lazy chunks and data have rendered), so Ezoic's word-count check
+ * does not see a half-loaded page. Gives up after ~4 s and shows the ads anyway.
+ */
+function whenContentSettled(cb: () => void): () => void {
+  let last = -1, tries = 0, timer = 0;
+  const tick = () => {
+    const len = (document.querySelector("main") ?? document.body).textContent?.length ?? 0;
+    if ((len === last && len > 200) || ++tries > 13) return cb();
+    last = len;
+    timer = window.setTimeout(tick, 300);
+  };
+  timer = window.setTimeout(tick, 300);
+  return () => window.clearTimeout(timer);
+}
+
+let firstView = true;
+
+/**
+ * Shows the ads for the current page once its content has rendered.
+ * First page load: showAds(101, 103), one call listing the ids (Ezoic "Placement IDs").
+ * Later route changes (no reload): showAds() with no ids, which Ezoic documents for single-page apps:
+ * it fills every placeholder on the new page and also refreshes the anchor and video ad locations.
+ * The old page's placeholders are destroyed when it is left, never earlier.
+ */
 export function useEzoicPage() {
   const { pathname } = useLocation();
   const on = adsAllowed(pathname);
   useEffect(() => {
     if (!on) return;
     const ids = [EZOIC_IDS.top, EZOIC_IDS.bottom];
-    const t = window.setTimeout(() => queue(() => window.ezstandalone!.showAds(...ids)), 0);
+    const cancel = whenContentSettled(() => {
+      const first = firstView;
+      firstView = false;
+      queue(() => (first ? window.ezstandalone!.showAds(...ids) : window.ezstandalone!.showAds()));
+    });
     return () => {
-      window.clearTimeout(t);
+      cancel();
       queue(() => window.ezstandalone!.destroyPlaceholders(...ids));
     };
   }, [pathname, on]);
