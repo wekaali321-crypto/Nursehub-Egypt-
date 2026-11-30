@@ -89,3 +89,19 @@ test('prescriptions for the same condition get distinct titles (Search Console d
     titles.set(t, id);
   }
 });
+
+test('drug reference hubs list their own data and carry distinct titles/descriptions', async () => {
+  const { db: full } = newDb({ tables: ['drug_antidotes', 'drug_classifications', 'drug_suffixes', 'cardiac_med_groups', 'otc_conditions', 'organ_dose_adjustments', 'high_alert_ref', 'lasa_pairs', 'iv_compatibility', 'pregnancy_lactation_safety', 'er_medications', 'icu_medications', 'peds_medications', 'rx_prescriptions'] });
+  const env2 = { ...env, DB: mockD1(full) };
+  const seen = new Set();
+  for (const p of ['/drugs/antidotes', '/drugs/classifications', '/drugs/suffixes', '/drugs/cardiac', '/drugs/otc-guide', '/drugs/organ-dose', '/drugs/high-alert-ref', '/drugs/lasa', '/drugs/iv-compatibility', '/drugs/pregnancy-lactation', '/drugs/icu-medications', '/drugs/prescriptions']) {
+    const r = await onRequest({ request: new Request(`https://nursehubegypt.com${p}`, { headers: { 'user-agent': BOT, accept: 'text/html' } }), env: env2, next: async () => new Response(SHELL, { headers: { 'content-type': 'text/html' } }) });
+    const h = await r.text();
+    const body = /<div id="seo-static"[^>]*>([\s\S]*?)<\/div>/.exec(h)?.[1] || '';
+    const words = body.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+    assert.ok(words > 150, `${p}: only ${words} words`);
+    const key = /<title>([^<]*)/.exec(h)[1] + /<meta name="description" content="([^"]*)"/.exec(h)[1];
+    assert.ok(!seen.has(key), `${p} duplicates another hub`);
+    seen.add(key);
+  }
+});

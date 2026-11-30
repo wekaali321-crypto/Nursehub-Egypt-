@@ -137,8 +137,44 @@ const STATIC_PAGES = {
   '/drugs/facts': ['حقائق صيدلانية للتمريض', 'معلومات صيدلانية قصيرة ومهمة للممرض مرتبة حسب الفصول.'],
   '/ecg': ['تعلم رسم القلب ECG', 'مكتبة رسم القلب للممرضين: قراءة الـ ECG واضطرابات النظم خطوة بخطوة.'],
 };
+// Data rows for the drug reference hubs (same tables the app reads). Each returns HTML or '' when the table is empty.
+const rowsOf = async (env, table, q) => (await sb(env, table, q)) || [];
+const tableHtml = (head, rows) => (rows.length ? `<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(clip(strip(c ?? ''), 220))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '');
+const DRUG_HUBS = [['/drugs/high-alert-ref', 'الأدوية عالية الخطورة'], ['/drugs/lasa', 'الأدوية المتشابهة (LASA)'], ['/drugs/iv-compatibility', 'توافق المحاليل الوريدية'], ['/drugs/interactions', 'التداخلات الدوائية'], ['/drugs/antidotes', 'الترياقات'], ['/drugs/organ-dose', 'تعديل الجرعات حسب الكلى والكبد'], ['/drugs/pregnancy-lactation', 'الأدوية في الحمل والرضاعة'], ['/drugs/er-medications', 'أدوية الطوارئ'], ['/drugs/icu-medications', 'أدوية العناية المركزة'], ['/drugs/peds-medications', 'أدوية الأطفال'], ['/drugs/classifications', 'تصنيفات الأدوية'], ['/drugs/suffixes', 'لواحق أسماء الأدوية'], ['/drugs/cardiac', 'أدوية القلب'], ['/drugs/otc-guide', 'أدوية بدون روشتة'], ['/drugs/prescriptions', 'الروشتات'], ['/drugs/applied-pharm', 'الفارماكولوجي التطبيقي'], ['/drugs/mnemonics', 'طرق حفظ الفارماكولوجي'], ['/drugs/facts', 'حقائق صيدلانية'], ['/drugs/all', 'كل الأدوية']];
+const hubLinks = (skip) => list(DRUG_HUBS.filter(([h]) => h !== skip).map(([h, t]) => [h, t, '']));
+const medList = (seg, table) => async (env) => list((await rowsOf(env, table, 'select=id,drug_name,drug_class&order=order_num.asc&limit=300')).map((r) => [`/drugs/${seg}/${r.id}`, strip(r.drug_name || r.id), strip(r.drug_class || '')]));
+const HUB_DATA = {
+  '/drugs': async () => `<h2>مراجع الأدوية</h2>${hubLinks('/drugs')}`,
+  '/drugs/safety-center': async () => `<h2>مراجع سلامة الدواء</h2>${hubLinks('/drugs/safety-center')}`,
+  '/shift': async () => `<h2>أدوات الشيفت</h2><p>بحث سريع عن الأدوية، حاسبات الجرعات ومعدل التنقيط، توافق المحاليل، الأدوية عالية الخطورة والمتشابهة، وتعمل بدون إنترنت بعد أول فتح.</p>${hubLinks('/shift')}`,
+  '/drugs/antidotes': async (env) => tableHtml(['السم / الدواء', 'الترياق', 'ملاحظات'], (await rowsOf(env, 'drug_antidotes', 'select=toxin,antidotes,notes&limit=300')).map((r) => [r.toxin, r.antidotes, r.notes])),
+  '/drugs/classifications': async (env) => tableHtml(['المجموعة', 'الوصف', 'أمثلة'], (await rowsOf(env, 'drug_classifications', 'select=name,description,examples&limit=300')).map((r) => [r.name, r.description, r.examples])),
+  '/drugs/interactions': async (env) => tableHtml(['الخطورة', 'التداخل', 'التصرف'], (await rowsOf(env, 'drug_interactions', 'select=severity,description,management&limit=300')).map((r) => [r.severity, r.description, r.management])),
+  '/drugs/suffixes': async (env) => tableHtml(['اللاحقة', 'المجموعة', 'أمثلة'], (await rowsOf(env, 'drug_suffixes', 'select=suffix,class_name,examples&limit=300')).map((r) => [r.suffix, r.class_name, r.examples])),
+  '/drugs/cardiac': async (env) => tableHtml(['المجموعة', 'أمثلة'], (await rowsOf(env, 'cardiac_med_groups', 'select=name,examples&limit=300')).map((r) => [r.name, r.examples])),
+  '/drugs/otc-guide': async (env) => list((await rowsOf(env, 'otc_conditions', 'select=id,name_ar,name_en,summary&order=order_num.asc&limit=300')).map((r) => [`/drugs/otc-guide/${r.id}`, r.name_ar + (r.name_en ? ` (${r.name_en})` : ''), clip(strip(r.summary || ''), 160)])),
+  '/drugs/organ-dose': async (env) => tableHtml(['الدواء', 'النوع', 'النقطة الأساسية'], (await rowsOf(env, 'organ_dose_adjustments', 'select=drug_name,adjustment_type,key_point&order=order_num.asc&limit=300')).map((r) => [r.drug_name, r.adjustment_type === 'hepatic' ? 'الكبد' : r.adjustment_type === 'renal' ? 'الكلى' : r.adjustment_type, r.key_point])),
+  '/drugs/applied-pharm': async (env) => { const t = [...new Set((await rowsOf(env, 'applied_pharm_items', 'select=topic&order=order_num.asc&limit=1000')).map((r) => strip(r.topic)).filter(Boolean))]; return t.length ? `<h2>الموضوعات</h2><ul>${t.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''; },
+  '/drugs/mnemonics': async (env) => tableHtml(['الاختصار', 'المعنى'], (await rowsOf(env, 'pharm_mnemonics', 'select=title,lines&limit=300')).map((r) => [r.title, r.lines])),
+  '/drugs/facts': async (env) => `<ul>${(await rowsOf(env, 'pharmacy_facts', 'select=content&order=number.asc&limit=120')).map((r) => `<li>${esc(clip(strip(r.content), 220))}</li>`).join('')}</ul>`,
+  '/drugs/high-alert-ref': async (env) => tableHtml(['الفئة', 'الأدوية', 'استراتيجية السلامة'], (await rowsOf(env, 'high_alert_ref', 'select=category_ar,drugs,safety_strategy&order=order_num.asc&limit=300')).map((r) => [r.category_ar, listText(r.drugs) || r.drugs, r.safety_strategy])),
+  '/drugs/lasa': async (env) => tableHtml(['الدواء الأول', 'الدواء الثاني', 'ملاحظات'], (await rowsOf(env, 'lasa_pairs', 'select=drug_a,drug_b,notes&order=order_num.asc&limit=300')).map((r) => [r.drug_a, r.drug_b, r.notes])),
+  '/drugs/iv-compatibility': async (env) => tableHtml(['الدواء', 'مع', 'التوافق', 'التصرف'], (await rowsOf(env, 'iv_compatibility', 'select=drug_a,drug_b,status,nursing_action&order=order_num.asc&limit=300')).map((r) => [r.drug_a, r.drug_b, r.status, r.nursing_action])),
+  '/drugs/pregnancy-lactation': async (env) => tableHtml(['الدواء', 'الحمل', 'الرضاعة', 'النقطة الأساسية'], (await rowsOf(env, 'pregnancy_lactation_safety', 'select=drug_name,pregnancy_category,lactation_safety,key_point&order=order_num.asc&limit=300')).map((r) => [r.drug_name, r.pregnancy_category, r.lactation_safety, r.key_point])),
+  '/drugs/er-medications': medList('er-medications', 'er_medications'),
+  '/drugs/icu-medications': medList('icu-medications', 'icu_medications'),
+  '/drugs/peds-medications': medList('peds-medications', 'peds_medications'),
+  '/drugs/prescriptions': async (env) => list((await rowsOf(env, 'rx_prescriptions', 'select=id,condition_ar,condition_en,category&order=order_num.asc&limit=300')).map((r) => [`/drugs/prescriptions/${r.id}`, `روشتة ${strip(r.condition_ar || r.condition_en || r.id)}`, strip(r.category || '')])),
+};
+
 const textBlock = (t) => String(t ?? '').split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => `<p>${esc(l.replace(/\*\*/g, ''))}</p>`).join('');
 const parseSections = (v) => { try { return Array.isArray(v) ? v : JSON.parse(v || '[]'); } catch { return []; } };
+
+// English version of a drug page (the app shows it in English mode), so the crawler sees the full bilingual page
+function enDrug(d) {
+  const f = [['Class', d.drug_class_en], ['Dose', d.dose_en], ['Indications', d.indications_en], ['Side effects', d.side_effects_en], ['Nursing considerations', d.nursing_considerations_en], ['Contraindications', d.contraindications_en]].filter(([, v]) => v && strip(v));
+  return f.length ? `<section lang="en" dir="ltr"><h2>${esc(d.name)} — nursing drug guide</h2>${f.map(([h, v]) => `<h3>${h}</h3><p>${esc(strip(v))}</p>`).join('')}</section>` : '';
+}
 
 // Some conditions have two prescriptions (e.g. rx15 and rxc81 for bilharziasis); naming the first drug keeps the titles unique.
 function rxName(r) {
@@ -162,18 +198,21 @@ const asList = (v) => {
 };
 const listText = (v) => asList(v).map((x) => (typeof x === 'string' ? x : x?.text || [x?.drug_name, x?.dose].filter(Boolean).join(' — '))).filter(Boolean).join('\n') || (typeof v === 'string' && !v.trim().startsWith('[') ? v : '');
 const DETAIL_PAGES = [
-  { re: /^\/drugs\/otc-guide\/([^/]+)$/, table: 'otc_conditions', select: 'id,name_ar,name_en,summary,symptoms,red_flags,treatment,patient_advice',
+  { re: /^\/drugs\/otc-guide\/([^/]+)$/, table: 'otc_conditions', select: 'id,name_ar,name_en,summary,symptoms,key_questions,red_flags,treatment,patient_advice,summary_en,symptoms_en,red_flags_en,treatment_en,patient_advice_en',
     hub: ['/drugs/otc-guide', 'دليل الحالات البسيطة بدون روشتة'], name: (r) => r.name_ar, en: (r) => r.name_en, desc: (r) => r.summary,
-    blocks: (r) => [['الأعراض', r.symptoms], ['علامات الخطر', r.red_flags], ['العلاج', r.treatment], ['نصائح للمريض', r.patient_advice]] },
+    blocks: (r) => [['الأعراض', r.symptoms], ['أسئلة مهمة للمريض', r.key_questions], ['علامات الخطر', r.red_flags], ['العلاج', r.treatment], ['نصائح للمريض', r.patient_advice],
+      ['Summary', r.summary_en], ['Symptoms', r.symptoms_en], ['Red flags', r.red_flags_en], ['Treatment', r.treatment_en], ['Patient advice', r.patient_advice_en]] },
   { re: /^\/drugs\/protocols\/([^/]+)$/, table: 'clinical_protocols', select: 'id,name_ar,name_en,summary,guideline_source,red_flags',
-    hub: ['/drugs/protocols', 'البروتوكولات السريرية'], name: (r) => r.name_ar, en: (r) => r.name_en, desc: (r) => r.summary,
+    hub: ['/drugs', 'دليل الأدوية'], name: (r) => r.name_ar, en: (r) => r.name_en, desc: (r) => r.summary,
     blocks: (r) => [['المرجع', r.guideline_source], ['علامات الخطر', listText(r.red_flags)]] },
-  { re: /^\/drugs\/prescriptions\/([^/]+)$/, table: 'rx_prescriptions', select: 'id,condition_ar,condition_en,items,clinical_note',
+  { re: /^\/drugs\/prescriptions\/([^/]+)$/, table: 'rx_prescriptions', select: 'id,condition_ar,condition_en,items,items_en,clinical_note,clinical_note_en',
     hub: ['/drugs/prescriptions', 'روشتات شائعة حسب الحالة'], name: (r) => rxName(r), en: (r) => r.condition_en,
     desc: (r) => `روشتة شائعة لـ ${r.condition_ar || r.condition_en}: ${listText(r.items).split('\n').slice(0, 4).join('، ')}`,
-    blocks: (r) => [['الأدوية', listText(r.items)], ['ملاحظة', r.clinical_note]] },
+    blocks: (r) => [['الأدوية', listText(r.items)], ['ملاحظة', r.clinical_note], [`Prescription (English)${r.condition_en ? ' — ' + r.condition_en : ''}`, listText(r.items_en)], ['Note', r.clinical_note_en]] },
   { re: /^\/courses\/([^/]+)$/, table: 'courses', select: 'id,title_ar,title_en,description_ar',
-    hub: ['/courses', 'الكورسات'], name: (r) => r.title_ar, en: (r) => r.title_en, desc: (r) => r.description_ar, blocks: () => [] },
+    hub: ['/courses', 'الكورسات'], name: (r) => r.title_ar, en: (r) => r.title_en, desc: (r) => r.description_ar, blocks: () => [],
+    // the course page lists its chapters in the app; without them the crawler saw only one sentence
+    extra: async (env, r) => { const ch = (await sb(env, 'course_chapters', `select=id,title_ar,title_en&course_id=eq.${encodeURIComponent(r.id)}&order=order_num.asc&limit=200`)) || []; return ch.length ? `<h2>فصول الكورس</h2>${list(ch.map((c) => [`/courses/${r.id}/chapter/${c.id}`, c.title_ar, c.title_en || '']))}` : ''; } },
   { re: /^\/courses\/([^/]+)\/chapter\/([^/]+)$/, table: 'course_chapters', select: 'id,course_id,title_ar,title_en,content_ar', twoKeys: true,
     hub: ['/courses', 'الكورسات'], name: (r) => r.title_ar, en: (r) => r.title_en, desc: (r) => strip(r.content_ar),
     blocks: (r) => [['', clip(strip(r.content_ar), 6000)]] },
@@ -278,7 +317,8 @@ async function pageFor(path, env, request) {
     const links = `<nav><h2>التشخيصات التمريضية</h2>${list(c.diagnoses.map((x, i) => [i ? `/care-plans/${c.id}/${x.id}` : `/care-plans/${c.id}`, x.title.ar, x.title.en]))}</nav>`;
     return {
       title: `${d.title.ar} — خطة رعاية تمريضية ${c.title.ar} (${d.title.en} Nursing Care Plan) | ${SITE_NAME}`,
-      description: clip(strip((d.definition || d.statement)?.ar || c.summary?.ar || ''), 300),
+      // the NANDA definition alone repeats across plans ("anxiety" in 20 plans): name the diagnosis and the plan first
+      description: clip(`${d.title.ar} في خطة رعاية ${c.title.ar}: ${strip((d.definition || d.statement)?.ar || c.summary?.ar || '')}`, 300),
       body: diagnosisHtml(c, d, esc) + links,
       type: 'MedicalWebPage',
     };
@@ -298,14 +338,14 @@ async function pageFor(path, env, request) {
   }
   if ((m = /^\/drug\/([^/]+)$/.exec(p))) {
     const slug = dec(m[1]).replace(/[^\w\u0600-\u06FF-]/g, '');
-    const r = await sb(env, 'drugs', `select=name,generic_name,drug_class,dose,indications,side_effects,nursing_considerations,contraindications,storage&slug=eq.${encodeURIComponent(slug)}&limit=1`);
+    const r = await sb(env, 'drugs', `select=name,generic_name,drug_class,category,dose,indications,side_effects,nursing_considerations,contraindications,storage,drug_class_en,category_en,dose_en,indications_en,side_effects_en,nursing_considerations_en,contraindications_en&slug=eq.${encodeURIComponent(slug)}&limit=1`);
     const d = r?.[0];
     if (!d) return null;
     const row = (t, v) => (v ? `<section><h2>${t}</h2><p>${esc(strip(v))}</p></section>` : '');
     return {
       title: `${d.name}${d.generic_name ? ` (${d.generic_name})` : ''} — الجرعة والتمريض | ${SITE_NAME}`,
       description: clip(`${d.name}: ${strip(d.indications || d.drug_class || '')}`, 300),
-      body: `<article><h1>${esc(d.name)}</h1>${d.generic_name ? `<p>${esc(d.generic_name)}${d.drug_class ? ' — ' + esc(d.drug_class) : ''}</p>` : ''}${row('الجرعة', d.dose)}${row('دواعي الاستعمال', d.indications)}${row('الأعراض الجانبية', d.side_effects)}${row('الاعتبارات التمريضية', d.nursing_considerations)}${row('موانع الاستعمال', d.contraindications)}${row('التخزين', d.storage)}</article>`,
+      body: `<article><h1>${esc(d.name)}</h1>${d.generic_name ? `<p>${esc(d.generic_name)}${d.drug_class ? ' — ' + esc(d.drug_class) : ''}</p>` : ''}${row('الجرعة', d.dose)}${row('دواعي الاستعمال', d.indications)}${row('الأعراض الجانبية', d.side_effects)}${row('الاعتبارات التمريضية', d.nursing_considerations)}${row('موانع الاستعمال', d.contraindications)}${row('التخزين', d.storage)}${d.category ? `<p>القسم: ${esc(d.category)}</p>` : ''}${enDrug(d)}</article>`,
       type: 'Article',
     };
   }
@@ -344,16 +384,20 @@ async function pageFor(path, env, request) {
     const id = dec(m[2]);
     if (!SAFE_ID.test(id)) return null;
     const [table, listName] = MED_LISTS[m[1]];
-    const r = (await sb(env, table, `select=id,drug_name,drug_name_en,drug_class,concentration,uses,warnings,nursing_considerations&id=eq.${encodeURIComponent(id)}&limit=1`))?.[0];
+    const r = (await sb(env, table, `select=id,drug_name,drug_name_en,drug_class,concentration,uses,contraindications,side_effects,warnings,preparation,dose_calculation,storage_notes,nursing_considerations,drug_class_en,uses_en,side_effects_en,warnings_en,nursing_considerations_en&id=eq.${encodeURIComponent(id)}&limit=1`))?.[0];
     if (!r) return null;
     const name = strip(r.drug_name || r.drug_name_en || id);
     const block = (h, t) => (t ? `<h2>${h}</h2>${textBlock(t)}` : '');
     return {
       title: `${clip(name, 70)} | ${listName} | ${SITE_NAME}`,
-      description: clip(strip([r.drug_class, r.uses].filter(Boolean).join(' — ')) || `${name}: الجرعة وطريقة الإعطاء والاعتبارات التمريضية.`, 300),
+      description: clip(`${name}: ${strip([r.drug_class, r.uses].filter(Boolean).join(' — ')) || 'الجرعة وطريقة الإعطاء والاعتبارات التمريضية.'}`, 300),
       body: `<article><h1>${esc(name)}</h1>${r.drug_name_en && r.drug_name_en !== r.drug_name ? `<p lang="en">${esc(r.drug_name_en)}</p>` : ''}` +
         (r.drug_class ? `<p>${esc(r.drug_class)}</p>` : '') + (r.concentration ? `<p>${esc(r.concentration)}</p>` : '') +
-        block('دواعي الاستعمال', r.uses) + block('تحذيرات', r.warnings) + block('الاعتبارات التمريضية', r.nursing_considerations) +
+        block('دواعي الاستعمال', r.uses) + block('طريقة التحضير والإعطاء', listText(r.preparation)) + block('حساب الجرعة', listText(r.dose_calculation)) +
+        block('موانع الاستعمال', r.contraindications) + block('الأعراض الجانبية', r.side_effects) + block('تحذيرات', r.warnings) +
+        block('الاعتبارات التمريضية', r.nursing_considerations) + block('الحفظ', r.storage_notes) +
+        ([r.drug_class_en, r.uses_en, r.side_effects_en, r.warnings_en, r.nursing_considerations_en].some(Boolean)
+          ? `<section lang="en" dir="ltr"><h2>${esc(strip(r.drug_name_en || name))} — English</h2>${[['Class', r.drug_class_en], ['Uses', r.uses_en], ['Side effects', r.side_effects_en], ['Warnings', r.warnings_en], ['Nursing considerations', r.nursing_considerations_en]].filter(([, v]) => v).map(([h, v]) => `<h3>${h}</h3>${textBlock(v)}`).join('')}</section>` : '') +
         `<p><a href="/drugs/${m[1]}">${esc(listName)}</a></p></article>`,
       type: 'MedicalWebPage',
       crumbs: [['الرئيسية', '/'], ['الأدوية', '/drugs'], [listName, `/drugs/${m[1]}`], [name, p]],
@@ -367,7 +411,8 @@ async function pageFor(path, env, request) {
     if (!r) return null;
     const name = strip(d.name(r) || r.id);
     const en = d.en(r) && d.en(r) !== d.name(r) ? strip(d.en(r)) : '';
-    const blocks = d.blocks(r).filter(([, t]) => t).map(([h, t]) => `${h ? `<h2>${esc(h)}</h2>` : ''}${textBlock(t)}`).join('');
+    let blocks = d.blocks(r).filter(([, t]) => t).map(([h, t]) => `${h ? `<h2>${esc(h)}</h2>` : ''}${textBlock(t)}`).join('');
+    if (d.extra) { try { blocks += await d.extra(env, r); } catch { /* optional */ } }
     return {
       title: `${clip(name, 70)}${en ? ` (${clip(en, 40)})` : ''} | ${d.hub[1]} | ${SITE_NAME}`,
       description: clip(strip(d.desc(r) || '') || `${name} — ${d.hub[1]}`, 300),
@@ -405,7 +450,10 @@ async function pageFor(path, env, request) {
   }
   if (STATIC_PAGES[p]) {
     const [t, d] = STATIC_PAGES[p];
-    return { title: `${t} | ${SITE_NAME}`, description: d, body: `<h1>${esc(t)}</h1><p>${esc(d)}</p>${list(HOME_LINKS)}`, type: 'WebPage' };
+    // the page's own data (what the app lists there), so hubs are not near-identical copies of each other
+    let own = '';
+    try { own = HUB_DATA[p] ? await HUB_DATA[p](env) : ''; } catch { own = ''; }
+    return { title: `${t} | ${SITE_NAME}`, description: d, body: `<h1>${esc(t)}</h1><p>${esc(d)}</p>${own}<h2>أقسام الموقع</h2>${list(HOME_LINKS)}`, type: own ? 'CollectionPage' : 'WebPage' };
   }
   return null;
 }
