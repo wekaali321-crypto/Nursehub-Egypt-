@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ExtraNotes from "../components/ExtraNotes";
 import { Link, useParams } from "react-router-dom";
 import { fetchRxPrescriptions, RX_CATEGORY_ORDER, RX_CATEGORY_LABELS, type RxPrescription } from "../lib/rxApi";
 import { useI18n, bilingual } from "../lib/i18n";
@@ -196,6 +197,7 @@ export default function RxPrescriptionDetail() {
           )}
         </div>
       </div>
+      <ExtraNotes kind="rx" id={rx.id} />
     </div>
   );
 }

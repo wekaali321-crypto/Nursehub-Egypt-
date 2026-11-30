@@ -105,3 +105,28 @@ test('drug reference hubs list their own data and carry distinct titles/descript
     seen.add(key);
   }
 });
+
+test('extra nursing notes: every key matches a real page, and the crawler shows the same block the app shows', async () => {
+  const ids = (t, key = 'id') => new Set(JSON.parse(readFileSync(join(ROOT, 'public/data', `${t}.json`), 'utf8')).map((r) => String(r[key])));
+  const drugSlugs = ids('drugs', 'slug');
+  const rxIds = ids('rx_prescriptions');
+  const medIds = new Set([...ids('er_medications'), ...ids('icu_medications'), ...ids('peds_medications')]);
+  for (const [kind, set] of [['drug', drugSlugs], ['rx', rxIds], ['med', medIds]]) {
+    const notes = JSON.parse(readFileSync(join(ROOT, `public/extra/${kind}.json`), 'utf8'));
+    for (const [k, v] of Object.entries(notes)) {
+      assert.ok(set.has(k), `${kind}:${k} is not a page`);
+      assert.ok(v.o && v.o.length > 60 && v.n?.length >= 2 && v.t?.length >= 1, `${kind}:${k} is incomplete`);
+    }
+  }
+  const { db: full } = newDb({ tables: ['rx_prescriptions', 'icu_medications'] });
+  const env3 = { ...env, DB: mockD1(full), ASSETS: { fetch: async (req) => {
+    const u = new URL(req.url ?? req);
+    if (u.pathname.startsWith('/extra/')) return new Response(readFileSync(join(ROOT, 'public', u.pathname)), { headers: { 'content-type': 'application/json' } });
+    return new Response(SHELL, { headers: { 'content-type': 'text/html' } });
+  } } };
+  for (const p of ['/drugs/prescriptions/rx55', '/drugs/icu-medications/icu24']) {
+    const r = await onRequest({ request: new Request(`https://nursehubegypt.com${p}`, { headers: { 'user-agent': BOT, accept: 'text/html' } }), env: env3, next: async () => new Response(SHELL, { headers: { 'content-type': 'text/html' } }) });
+    const h = await r.text();
+    assert.ok(h.includes('شرح تمريضي مبسّط') && h.includes('دور الممرض'), `${p} misses the extra notes`);
+  }
+});

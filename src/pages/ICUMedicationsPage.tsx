@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ExtraNotes from "../components/ExtraNotes";
 import { Link, useParams } from "react-router-dom";
 import TopicBody from "../components/TopicBody";
 import { fetchICUMedications, ICU_CATEGORY_ORDER, type ICUMedication } from "../lib/icuMedApi";
@@ -222,6 +223,7 @@ export default function ICUMedicationDetail() {
         <InfoBlock title={LABELS.nursing[lang]} content={bilingual(item.nursing_considerations, item.nursing_considerations_en, lang).text} />
         <InfoBlock title={LABELS.storage[lang]} content={bilingual(item.storage_notes, item.storage_notes_en, lang).text} />
       </div>
+      <ExtraNotes kind="med" id={item.id} />
     </div>
   );
 }

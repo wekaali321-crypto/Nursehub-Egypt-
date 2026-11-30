@@ -170,6 +170,22 @@ const HUB_DATA = {
 const textBlock = (t) => String(t ?? '').split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => `<p>${esc(l.replace(/\*\*/g, ''))}</p>`).join('');
 const parseSections = (v) => { try { return Array.isArray(v) ? v : JSON.parse(v || '[]'); } catch { return []; } };
 
+// Extra nursing notes for short reference pages (public/extra/<kind>.json); the app shows the same block (ExtraNotes)
+const extraCache = {};
+async function extraHtml(env, request, kind, id) {
+  if (!id) return '';
+  const now = Date.now();
+  if (!extraCache[kind] || now - extraCache[kind].at > 600000) {
+    const data = await getJSON(env, request, `/extra/${kind}.json`);
+    if (!data) return ''; // not cached: a failed read must not hide the notes for 10 minutes
+    extraCache[kind] = { at: now, data };
+  }
+  const x = extraCache[kind].data[id];
+  if (!x) return '';
+  const ul = (h, a) => (a && a.length ? `<h3>${h}</h3><ul>${a.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>` : '');
+  return `<section><h2>شرح تمريضي مبسّط</h2>${x.o ? `<p>${esc(x.o)}</p>` : ''}${ul('دور الممرض', x.n)}${ul('تثقيف المريض', x.t)}</section>`;
+}
+
 // English version of a drug page (the app shows it in English mode), so the crawler sees the full bilingual page
 function enDrug(d) {
   const f = [['Class', d.drug_class_en], ['Dose', d.dose_en], ['Indications', d.indications_en], ['Side effects', d.side_effects_en], ['Nursing considerations', d.nursing_considerations_en], ['Contraindications', d.contraindications_en]].filter(([, v]) => v && strip(v));
@@ -208,6 +224,7 @@ const DETAIL_PAGES = [
   { re: /^\/drugs\/prescriptions\/([^/]+)$/, table: 'rx_prescriptions', select: 'id,condition_ar,condition_en,items,items_en,clinical_note,clinical_note_en',
     hub: ['/drugs/prescriptions', 'روشتات شائعة حسب الحالة'], name: (r) => rxName(r), en: (r) => r.condition_en,
     desc: (r) => `روشتة شائعة لـ ${r.condition_ar || r.condition_en}: ${listText(r.items).split('\n').slice(0, 4).join('، ')}`,
+    extra: (env, r, request) => extraHtml(env, request, 'rx', r.id),
     blocks: (r) => [['الأدوية', listText(r.items)], ['ملاحظة', r.clinical_note], [`Prescription (English)${r.condition_en ? ' — ' + r.condition_en : ''}`, listText(r.items_en)], ['Note', r.clinical_note_en]] },
   { re: /^\/courses\/([^/]+)$/, table: 'courses', select: 'id,title_ar,title_en,description_ar',
     hub: ['/courses', 'الكورسات'], name: (r) => r.title_ar, en: (r) => r.title_en, desc: (r) => r.description_ar, blocks: () => [],
@@ -345,7 +362,7 @@ async function pageFor(path, env, request) {
     return {
       title: `${d.name}${d.generic_name ? ` (${d.generic_name})` : ''} — الجرعة والتمريض | ${SITE_NAME}`,
       description: clip(`${d.name}: ${strip(d.indications || d.drug_class || '')}`, 300),
-      body: `<article><h1>${esc(d.name)}</h1>${d.generic_name ? `<p>${esc(d.generic_name)}${d.drug_class ? ' — ' + esc(d.drug_class) : ''}</p>` : ''}${row('الجرعة', d.dose)}${row('دواعي الاستعمال', d.indications)}${row('الأعراض الجانبية', d.side_effects)}${row('الاعتبارات التمريضية', d.nursing_considerations)}${row('موانع الاستعمال', d.contraindications)}${row('التخزين', d.storage)}${d.category ? `<p>القسم: ${esc(d.category)}</p>` : ''}${enDrug(d)}</article>`,
+      body: `<article><h1>${esc(d.name)}</h1>${d.generic_name ? `<p>${esc(d.generic_name)}${d.drug_class ? ' — ' + esc(d.drug_class) : ''}</p>` : ''}${row('الجرعة', d.dose)}${row('دواعي الاستعمال', d.indications)}${row('الأعراض الجانبية', d.side_effects)}${row('الاعتبارات التمريضية', d.nursing_considerations)}${row('موانع الاستعمال', d.contraindications)}${row('التخزين', d.storage)}${d.category ? `<p>القسم: ${esc(d.category)}</p>` : ''}${await extraHtml(env, request, 'drug', slug)}${enDrug(d)}</article>`,
       type: 'Article',
     };
   }
@@ -398,7 +415,7 @@ async function pageFor(path, env, request) {
         block('الاعتبارات التمريضية', r.nursing_considerations) + block('الحفظ', r.storage_notes) +
         ([r.drug_class_en, r.uses_en, r.side_effects_en, r.warnings_en, r.nursing_considerations_en].some(Boolean)
           ? `<section lang="en" dir="ltr"><h2>${esc(strip(r.drug_name_en || name))} — English</h2>${[['Class', r.drug_class_en], ['Uses', r.uses_en], ['Side effects', r.side_effects_en], ['Warnings', r.warnings_en], ['Nursing considerations', r.nursing_considerations_en]].filter(([, v]) => v).map(([h, v]) => `<h3>${h}</h3>${textBlock(v)}`).join('')}</section>` : '') +
-        `<p><a href="/drugs/${m[1]}">${esc(listName)}</a></p></article>`,
+        (await extraHtml(env, request, 'med', r.id)) + `<p><a href="/drugs/${m[1]}">${esc(listName)}</a></p></article>`,
       type: 'MedicalWebPage',
       crumbs: [['الرئيسية', '/'], ['الأدوية', '/drugs'], [listName, `/drugs/${m[1]}`], [name, p]],
     };
@@ -412,7 +429,7 @@ async function pageFor(path, env, request) {
     const name = strip(d.name(r) || r.id);
     const en = d.en(r) && d.en(r) !== d.name(r) ? strip(d.en(r)) : '';
     let blocks = d.blocks(r).filter(([, t]) => t).map(([h, t]) => `${h ? `<h2>${esc(h)}</h2>` : ''}${textBlock(t)}`).join('');
-    if (d.extra) { try { blocks += await d.extra(env, r); } catch { /* optional */ } }
+    if (d.extra) { try { blocks += await d.extra(env, r, request); } catch { /* optional */ } }
     return {
       title: `${clip(name, 70)}${en ? ` (${clip(en, 40)})` : ''} | ${d.hub[1]} | ${SITE_NAME}`,
       description: clip(strip(d.desc(r) || '') || `${name} — ${d.hub[1]}`, 300),

@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import ExtraNotes from "../components/ExtraNotes";
 import { useStore } from "../lib/store";
 import { useSEO, breadcrumbSchema } from "../lib/seo";
 import { HighAlertBadges, parseHighAlertTypes } from "../lib/highAlert";
@@ -216,6 +217,7 @@ export default function DrugPage() {
             {drug.storage && has(text.storage) && <DrugSection id="storage" icon="🧊" title={BLOCK_LABELS.storage[lang]}><DrugText>{text.storage}</DrugText></DrugSection>}
             {drug.references && has(text.refs) && <DrugSection id="references" icon="📚" title={BLOCK_LABELS.references[lang]}><DrugText>{text.refs}</DrugText></DrugSection>}
 
+            <ExtraNotes kind="drug" id={drug.slug} />
             <MedicalDisclaimer />
             <ContentQuality />
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ExtraNotes from "../components/ExtraNotes";
 import { Link, useParams } from "react-router-dom";
 import TopicBody from "../components/TopicBody";
 import { fetchPedsMedications, PEDS_CATEGORY_ORDER, type PedsMedication } from "../lib/pedsMedApi";
@@ -217,6 +218,7 @@ export default function PedsMedicationDetail() {
         <InfoBlock title={LABELS.nursing[lang]} content={bilingual(item.nursing_considerations, item.nursing_considerations_en, lang).text} />
         <InfoBlock title={LABELS.storage[lang]} content={bilingual(item.storage_notes, item.storage_notes_en, lang).text} />
       </div>
+      <ExtraNotes kind="med" id={item.id} />
     </div>
   );
 }
