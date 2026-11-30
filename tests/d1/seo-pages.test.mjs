@@ -78,3 +78,14 @@ test('OTC guide, protocols, prescriptions, courses and chapters: own title / des
     assert.equal((await get(p)).status, 404, p);
   }
 });
+
+test('prescriptions for the same condition get distinct titles (Search Console duplicate titles: rx15 / rxc81 …)', async () => {
+  const titles = new Map();
+  for (const id of ['rx15', 'rxc81', 'rx40', 'rxc12', 'rx58', 'rxc27', 'rx65', 'rxc34']) {
+    const r = await get(`/drugs/prescriptions/${id}`);
+    assert.equal(r.status, 200, id);
+    const t = /<title>([^<]*)<\/title>/.exec(await r.text())[1];
+    assert.ok(!titles.has(t), `${id} has the same title as ${titles.get(t)}`);
+    titles.set(t, id);
+  }
+});

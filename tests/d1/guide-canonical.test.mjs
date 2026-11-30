@@ -55,3 +55,15 @@ test('links between guides in the crawler HTML use the canonical form only', asy
   }
   assert.ok(checked > 0, 'some guides link other guides');
 });
+
+test('drug reference hubs have their own title and canonical (they used to get the home page title, a duplicate of /)', async () => {
+  for (const p of ['/drugs/antidotes', '/drugs/classifications', '/drugs/interactions', '/drugs/suffixes', '/drugs/otc-guide', '/drugs/cardiac', '/drugs/organ-dose', '/drugs/safety-center', '/drugs/applied-pharm', '/shift']) {
+    const r = await get(p);
+    assert.equal(r.status, 200, p);
+    const h = await r.text();
+    assert.ok(h.includes(`<link rel="canonical" href="https://nursehubegypt.com${p}" />`), `${p} canonical`);
+    assert.ok(!/<title>NurseHub Egypt \| منصة تعليم التمريض<\/title>/.test(h), `${p} still has the home title`);
+  }
+  const routes = JSON.parse(readFileSync(join(ROOT, 'public/_routes.json'), 'utf8'));
+  assert.ok(!routes.exclude.includes('/shift/*'), '/shift must reach the function (the wildcard also matched /shift itself)');
+});

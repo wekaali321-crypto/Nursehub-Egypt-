@@ -124,10 +124,27 @@ const STATIC_PAGES = {
   '/drugs/peds-medications': ['أدوية الأطفال وجرعاتها', 'جرعات أدوية الأطفال بالوزن وملاحظات التمريض.'],
   '/drugs/pregnancy-lactation': ['الأدوية أثناء الحمل والرضاعة', 'سلامة الأدوية أثناء الحمل والرضاعة للتمريض.'],
   '/drugs/prescriptions': ['روشتات شائعة حسب الحالة', 'نماذج روشتات شائعة للحالات اليومية في الاستقبال والعيادات.'],
+  '/drugs/antidotes': ['الترياقات (Antidotes) للتمريض', 'جدول الترياقات: السموم والأدوية الشائعة وترياق كل منها مع ملاحظات التمريض في الطوارئ.'],
+  '/drugs/classifications': ['تصنيفات الأدوية للتمريض', 'تصنيفات الأدوية الأساسية: وصف كل مجموعة وأمثلة عليها لمذاكرة الفارماكولوجي.'],
+  '/drugs/interactions': ['التداخلات الدوائية المهمة', 'أهم التداخلات بين الأدوية ودرجة خطورتها وكيف يتعامل معها الممرض.'],
+  '/drugs/suffixes': ['لواحق أسماء الأدوية', 'كيف تعرف مجموعة الدواء من آخر اسمه: لواحق أسماء الأدوية وأمثلتها.'],
+  '/drugs/otc-guide': ['دليل الحالات البسيطة بدون روشتة (OTC)', 'الحالات البسيطة الشائعة: الأعراض وعلامات الخطر والعلاج بدون روشتة ونصائح المريض.'],
+  '/drugs/cardiac': ['أدوية القلب للتمريض', 'مجموعات أدوية القلب وأمثلتها: خافضات الضغط ومضادات اضطراب النظم ومضادات التجلط وغيرها.'],
+  '/drugs/organ-dose': ['تعديل جرعات الأدوية حسب الكلى والكبد', 'تعديل جرعات الأدوية في القصور الكلوي والكبدي والأدوية الممنوعة والمتابعة المطلوبة.'],
+  '/drugs/safety-center': ['مركز سلامة الأدوية', 'مرجع سلامة الأدوية للتمريض: الأدوية عالية الخطورة والمتشابهة والتوافق الوريدي والترياقات.'],
+  '/drugs/applied-pharm': ['الفارماكولوجي التطبيقي', 'الفارماكولوجي التطبيقي للتمريض: موضوعات وأسئلة وخطط علاج للحالات الشائعة.'],
+  '/drugs/mnemonics': ['طرق حفظ الفارماكولوجي', 'اختصارات وطرق سهلة لحفظ الأدوية ومجموعاتها وآثارها الجانبية.'],
+  '/drugs/facts': ['حقائق صيدلانية للتمريض', 'معلومات صيدلانية قصيرة ومهمة للممرض مرتبة حسب الفصول.'],
   '/ecg': ['تعلم رسم القلب ECG', 'مكتبة رسم القلب للممرضين: قراءة الـ ECG واضطرابات النظم خطوة بخطوة.'],
 };
 const textBlock = (t) => String(t ?? '').split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => `<p>${esc(l.replace(/\*\*/g, ''))}</p>`).join('');
 const parseSections = (v) => { try { return Array.isArray(v) ? v : JSON.parse(v || '[]'); } catch { return []; } };
+
+// Some conditions have two prescriptions (e.g. rx15 and rxc81 for bilharziasis); naming the first drug keeps the titles unique.
+function rxName(r) {
+  const first = parseSections(r.items).map((x) => x && x.drug_name).find(Boolean);
+  return `روشتة ${r.condition_ar || r.condition_en || ''}${first ? ` — ${String(first).trim()}` : ''}`.trim();
+}
 
 // /drugs/<list>/<id> medication detail pages (ER / ICU / pediatrics), one table each
 const MED_LISTS = {
@@ -152,7 +169,7 @@ const DETAIL_PAGES = [
     hub: ['/drugs/protocols', 'البروتوكولات السريرية'], name: (r) => r.name_ar, en: (r) => r.name_en, desc: (r) => r.summary,
     blocks: (r) => [['المرجع', r.guideline_source], ['علامات الخطر', listText(r.red_flags)]] },
   { re: /^\/drugs\/prescriptions\/([^/]+)$/, table: 'rx_prescriptions', select: 'id,condition_ar,condition_en,items,clinical_note',
-    hub: ['/drugs/prescriptions', 'روشتات شائعة حسب الحالة'], name: (r) => `روشتة ${r.condition_ar || r.condition_en || ''}`.trim(), en: (r) => r.condition_en,
+    hub: ['/drugs/prescriptions', 'روشتات شائعة حسب الحالة'], name: (r) => rxName(r), en: (r) => r.condition_en,
     desc: (r) => `روشتة شائعة لـ ${r.condition_ar || r.condition_en}: ${listText(r.items).split('\n').slice(0, 4).join('، ')}`,
     blocks: (r) => [['الأدوية', listText(r.items)], ['ملاحظة', r.clinical_note]] },
   { re: /^\/courses\/([^/]+)$/, table: 'courses', select: 'id,title_ar,title_en,description_ar',
