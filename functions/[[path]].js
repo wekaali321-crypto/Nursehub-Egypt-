@@ -15,7 +15,7 @@ const strip = (h) => String(h ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 
 // remove scripts/handlers and the image-slot tokens used by the guides
-function clean(html) {
+function cleanHtml(html) {
   return String(html ?? '')
     .replace(/\[\[slot:[^\]]*\]\]/g, '')
     .replace(/<(script|style|iframe|object|embed)[\s\S]*?<\/\1>/gi, '')
@@ -23,6 +23,7 @@ function clean(html) {
     .replace(/\son\w+='[^']*'/gi, '')
     .replace(/javascript:/gi, '');
 }
+const clean = cleanHtml;
 
 const SECTION_ORDER = ['overview', 'causes', 'signs', 'tests', 'treatment', 'nursing', 'redflags', 'teaching'];
 const SECTION_TITLE = {
@@ -58,6 +59,19 @@ async function getJSON(env, request, path) {
   } catch {
     return null;
   }
+}
+
+// guide id -> 'diseases' | 'guide' (the section that owns it), from the static guide index; cached per isolate for 10 min
+let basesCache = null;
+async function guideBases(env, request) {
+  if (basesCache && Date.now() - basesCache.at < 600000) return basesCache.map;
+  const idx = await getJSON(env, request, '/diseases/index.json');
+  const map = new Map((idx?.items || []).map((i) => [i.id, !i.target || i.target === 'diseases' ? 'diseases' : 'guide']));
+  if (map.size) basesCache = { at: Date.now(), map };
+  return map;
+}
+async function guideBase(env, request, id) {
+  return (await guideBases(env, request)).get(id) || null;
 }
 
 async function sb(env, table, query) {
@@ -182,6 +196,9 @@ async function pageFor(path, env, request) {
   if ((m = /^\/(?:diseases|guide)\/(dis-\d{3,4})$/.exec(p))) {
     const d = await getJSON(env, request, `/diseases/items/${m[1]}.json`);
     if (!d) return null;
+    const bases = await guideBases(env, request);
+    // links between guides inside the text point at the canonical form, so crawlers do not discover the duplicate URL
+    const clean = (html) => cleanHtml(html).replace(/href="\/(?:diseases|guide)\/(dis-\d{3,4})/g, (_, id) => `href="/${bases.get(id) || 'diseases'}/${id}`);
     const secs = SECTION_ORDER.filter((k) => d.sections?.[k]?.ar);
     const body =
       `<article><h1>${esc(d.title.ar)}</h1>${d.title.en ? `<p lang="en">${esc(d.title.en)}</p>` : ''}<p>${esc(d.teaser?.ar || '')}</p>` +
@@ -548,6 +565,14 @@ export async function onRequest({ request, env, next }) {
     if ((a.status >= 200 && a.status < 400) && !(a.headers.get('content-type') || '').includes('text/html')) return a;
     if (a.status >= 300 && a.status < 400) return a;
     return shell(request, env, 404); // unknown file (the SPA fallback would otherwise answer 200 with index.html)
+  }
+  // One URL per guide: every guide opened under both /diseases/<id> and /guide/<id> with the same content, and Google
+  // reported them as duplicates ("Google chose a different canonical"). The index's target decides the real one
+  // (target 'diseases' or none -> /diseases/<id>, any other section -> /guide/<id>); the other form answers 301.
+  const disPath = /^\/(diseases|guide)\/(dis-\d{3,4})$/.exec(url.pathname);
+  if (disPath && (request.method === 'GET' || request.method === 'HEAD')) {
+    const want = await guideBase(env, request, disPath[2]);
+    if (want && want !== disPath[1]) return Response.redirect(`${url.origin}/${want}/${disPath[2]}${url.search}`, 301);
   }
   // Send to the plan page (301): old numbered diagnosis pages (/care-plans/<id>/dx-2) that no longer exist, and the plan's
   // FIRST diagnosis, which the plan page already shows (Google reported the two URLs as duplicates and picked its own canonical).

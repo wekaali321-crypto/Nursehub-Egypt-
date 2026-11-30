@@ -4,7 +4,7 @@
 //   /diseases/:id   DiseasePage  — sticky section tabs, nursing-first layout, quiz
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   fetchDisease,
   fetchDiseaseIndex,
@@ -513,6 +513,15 @@ export function DiseasePage() {
   });
 
   const guideTarget = index.find((x) => x.id === d?.id)?.target || 'diseases';
+  // one URL per guide (matches the server's 301): /diseases/<id> for the diseases section, /guide/<id> for every other
+  const nav = useNavigate();
+  const loc = useLocation();
+  useEffect(() => {
+    const me = index.find((x) => x.id === id);
+    if (!me) return;
+    const want = guidePath(me);
+    if (!loc.pathname.startsWith(want)) nav(want + loc.search + loc.hash, { replace: true });
+  }, [index, id, loc.pathname, loc.search, loc.hash, nav]);
   const secs = useMemo(() => sectionsFor(guideTarget, d ?? undefined).filter((s) => d?.sections[s.key]), [d, guideTarget]);
 
   useEffect(() => {
